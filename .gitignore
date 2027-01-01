@@ -1,0 +1,20 @@
+node_modules
+dist
+dist-web
+.DS_Store
+*.log
+
+# Personal data: never commit
+music-cache
+/projekte
+eigene-raketen.json*
+*.firework
+.env*
+*.key
+*.pem
+schluessel.json
+.claude
+
+# Written by blender/assets.py, contains local paths
+*.blend
+*.blend1

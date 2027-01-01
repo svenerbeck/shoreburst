@@ -1,0 +1,13 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { analyze, autoShow } from '../src/beats.js'; import { parsePrompt, normalizeRocket, DEFAULTS, KOMODO } from '../src/rockets.js'; import { SHAPES, shapePoints } from '../src/shapes.js';
+const demo = () => { const b = readFileSync(new URL('../public/sounds/demo.wav', import.meta.url)), n = (b.length - 44) / 8 | 0, x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = (b.readInt16LE(44 + i * 8) + b.readInt16LE(48 + i * 8)) / 65536; return analyze(x, 22050); };
+const A = demo();
+test('Tempo des Demo-Stücks (128 BPM)', () => assert.ok(Math.abs(A.bpm - 128) < 0.6, String(A.bpm)));
+test('Beats liegen auf dem Raster', () => { const P = 60 / 128, e = A.beats.filter((t) => t > 8 && t < 57).map((t) => { const q = (t - 0.35) / P; return Math.abs(q - Math.round(q)) * P; }).sort((a, b) => a - b); assert.ok(e.length > 95); console.log('Median ms', e[e.length >> 1] * 1000, 'p90', e[e.length * 0.9 | 0] * 1000); assert.ok(e[e.length * 0.9 | 0] < 0.035); });
+test('Drop wird bei Takt 13 gefunden', () => { const t = 0.35 + 48 * 60 / 128; assert.ok(A.drops.some((d) => Math.abs(d.t - t) < 0.3), JSON.stringify(A.drops) + ' soll ' + t); });
+test('Taktanfang stimmt', () => { const q = Math.round((A.beats[A.phase + 40] - 0.35) / (60 / 128)); assert.equal(q % 4, 0); });
+test('Auto-Show enthält genau einen Komodo', () => { const c = autoShow(A, DEFAULTS); assert.equal(c.filter((q) => q.id === 'komodo').length, 1); assert.ok(c.length > 15); });
+test('Prompt: mehrstufig mit Flackern', () => { const r = parsePrompt('Eine blaue Kugel, die sich langsam aufbaut, danach eine riesige goldene Spirale mit Flackern, am Ende formen sich die Sterne zu einem roten Herz'); assert.equal(r.stages.length, 3); assert.equal(r.stages[0].colors[0], '#2f6bff'); assert.equal(r.stages[1].shape, 'spirale'); assert.equal(r.stages[1].effect, 'strobe'); assert.equal(r.stages[2].shape, 'herz'); assert.equal(r.stages[2].origin, 'verwandeln'); });
+test('Fremde Daten werden begrenzt', () => { const r = normalizeRocket({ name: 'x'.repeat(99), color: 'javascript:1', stages: [{ count: 1e9, shape: '__proto__', colors: ['red'] }] }); assert.equal(r.stages[0].count, 700); assert.equal(r.stages[0].shape, 'kugel'); assert.equal(r.color, '#d8261c'); });
+test('Alle Formen liefern endliche Punkte', () => { for (const k in SHAPES) { const p = shapePoints({ shape: k }, 200).pos; assert.equal(p.length, 200, k); assert.ok(p.flat().every(Number.isFinite), k); } });
+test('Komodo-Stufen sind gültig', () => assert.equal(KOMODO.stages.length, 4));

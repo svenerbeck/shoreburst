@@ -1,0 +1,50 @@
+import * as THREE from 'three';
+import { uShared, uRes, TURB, LIT, PUFF_F } from './fx.js'; import { rng } from './shapes.js';
+// Aufsteigende Schweife (Raketen, Kometen, Römische Lichter) nach Videovorlage: farbig glühender Kopf, dichtes Band aus
+// feinen Körnern, das unten in einzelne Goldkörner zerfällt, danach ein Rauchband, das sich in der Luft kringelt.
+const MAX = 160, SEG = 56, KN = 36, W = 6;
+const PATH = `uniform sampler2D uD; uniform float uNow; uniform vec3 uWind; ${TURB}
+vec4 row(int i,int k){ return texelFetch(uD,ivec2(k,i),0); }
+// b.w>0: Aufstieg zum Zielpunkt. Bombe: ein Schlag aus dem Mörser, danach nur noch Verzögerung. Rakete (w.x<0): Schub, dann Freiflug.
+// Bogen und Taumeln überlagern die Bahn, beides verschwindet an Start und Ziel. Am Video gemessen: Bogen rund 2,6 % der Strecke.
+vec3 fly(vec4 a,vec4 b,vec4 w,float t){ if(b.w>0.){ float u=clamp(t/b.w,0.,1.), s=1.-pow(1.-u,1.95); if(w.x<0.) s*=1.-exp(-u*u*60.)*(1.-u); vec3 d=b.xyz-a.xyz; float S=a.x*3.1+a.z*1.7+b.y, en=4.*s*(1.-s); vec3 q=a.xyz+d*s; vec3 sd=normalize(vec3(cos(S),.0,sin(S)*.4)); q+=sd*en*length(d)*.026*(.4+fract(S*7.7)); float A=abs(w.x)*min(1.,en*1.6), f=w.y*6.2832; q+=vec3(sin(t*f+S)+.55*sin(t*f*1.73+S*2.),.0,cos(t*f*.9+S*1.3)+.5*sin(t*f*2.1+S))*A; return q; } float e=(1.-exp(-.45*t))/.45; vec3 p=a.xyz+b.xyz*e; p.y-=9.8*(t-e)/.45; return p; }`;
+export class Trails {
+  constructor(scene, fx) {
+    this.n = 0; this.data = new Float32Array(MAX * W * 4); for (let i = 0; i < MAX; i++) this.data[i * W * 4 + 3] = -999; this.tex = new THREE.DataTexture(this.data, W, MAX, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; this.until = new Float32Array(MAX).fill(-1);
+    const U = { uD: { value: this.tex }, uNow: { value: 0 }, uWind: uShared.uWind, uPx: uShared.uPx, uGain: uShared.uGain, uRes }; this.U = U;
+    // Zeilen: 0 Start+t0 | 1 Ziel+Steigzeit (oder v0, w<=0: ballistisch, -w = Brenndauer) | 2 Kopffarbe+Breite | 3 Schweiffarbe+Stärke | 4 Länge, Saat, Rauch, Kopfgröße
+    const g = new THREE.InstancedBufferGeometry(), q = [], ix = []; for (let i = 0; i <= SEG; i++) { const s = (i / SEG) ** 1.25; q.push(s, -1, s, 1); if (i) { const k = i * 2; ix.push(k - 2, k - 1, k, k - 1, k + 1, k); } } g.setIndex(ix); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(q.length / 2 * 3), 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.instanceCount = MAX;
+    const add = (o, layer) => { o.frustumCulled = false; if (layer) o.layers.set(layer); scene.add(o); return o; };
+    this.rib = add(new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: `attribute vec2 aQ; uniform float uPx,uGain; uniform vec2 uRes; ${PATH}
+varying float vX,vT,vAge,vA,vL,vOn; flat varying float vR,vS,vF,vB,vN; varying vec3 vC,vH;
+void main(){ int i=gl_InstanceID; vec4 a=row(i,0),b=row(i,1),h=row(i,2),c=row(i,3),m=row(i,4),w0=row(i,5); vF=w0.z; vB=w0.w; vN=abs(b.w); float t=uNow-a.w, burn=abs(b.w), now=min(t,burn), len=m.x; vX=aQ.y; vR=m.y; vS=c.w; if(t<=0.||t>burn+len*1.3){ gl_Position=vec4(2.,2.,2.,1.); return; }
+  float te=max(now-aQ.x*len,0.), tb=max(te-.02,0.), ag=t-te; vT=te; vAge=ag; vL=len; vOn=1.-smoothstep(0.,.12,t-burn); vec3 p=fly(a,b,w0,te), p2=fly(a,b,w0,tb+(te<=0.?.02:0.)); vec3 q=p+carry(p,ag,uNow), q2=p2+carry(p2,ag+(te-tb),uNow); if(te<=0.) q2=2.*q-q2;
+  vec4 A=projectionMatrix*viewMatrix*vec4(q,1.),B=projectionMatrix*viewMatrix*vec4(q2,1.); if(A.w<.5){ gl_Position=vec4(2.,2.,2.,1.); return; } vec2 d=(A.xy/A.w-B.xy/max(B.w,.5))*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.,1.);
+  float px=h.w*(.34+.5*smoothstep(0.,.22,ag)+.42*min(ag,2.2))*uPx/A.w, w=max(px,1.4); A.xy+=vec2(-d.y,d.x)*aQ.y*w/uRes*2.*A.w; gl_Position=A; vA=min(1.,px/w)*uGain; vC=c.rgb; vH=h.rgb; }`,
+      fragmentShader: `uniform float uNow; varying float vX,vT,vAge,vA,vL,vOn; flat varying float vR,vS,vF,vB,vN; varying vec3 vC,vH; float h(float n){ return fract(sin(n*12.9898)*43758.5453); }
+void main(){ float iT=1./max(length(vec2(dFdx(vT),dFdy(vT))),1e-5), iX=1./max(length(vec2(dFdx(vX),dFdy(vX))),1e-5); float x=vX*vX, u=clamp(vAge/vL,0.,1.); vec3 hot=mix(vC,vec3(1.,.95,.9),.55);
+  vec3 c=hot*exp(-x*mix(2.2,4.5,u))*exp(-vAge*6.5)*3.2*vOn+vH*exp(-x*3.)*exp(-vAge*22.)*9.*vOn; float bu=vT/vN; // Abbrand: Flackern in der Flugzeit, Brennschluss, Aussetzer
+  float t1=vT*9.+vR, i1=floor(t1), f1=t1-i1; float n1=mix(h(i1),h(i1+1.),f1*f1*(3.-2.*f1)), t2=vT*31.+vR*2., i2=floor(t2); float n2=mix(h(i2),h(i2+1.),fract(t2)); float fl=1.-vF*clamp(1.35*(1.-n1)*.75+.45*n2,0.,1.); fl*=1.-smoothstep(vB-.12,vB+.1,bu)*.96; c*=fl; float dens=pow(1.-u,.8)*(.25+.75*fl);
+  for(int i=0;i<8;i++){ float rate=36.+float(i)*17., q=vT*rate+float(i)*13.7, k=floor(q), r1=h(k+vR+float(i)*5.), r2=h(k*1.31+vR+7.+float(i)), r3=h(k*2.17+vR+3.); if(r2>dens*1.1+.02) continue; float lat=(r1+h(k*.77+vR+11.)-1.)*.95; float dy=(fract(q)-.5-(r2-.5)*.7)/rate*iT, dx=(vX-lat)*iX, gr=.85+.75*r3; float e=exp(-(dx*dx+dy*dy)/(gr*gr)); float tw=.4+1.2*step(.4,h(k+floor(uNow*23.+r1*9.)*3.3+vR)); c+=mix(hot,vec3(1.,.55,.2),smoothstep(.2,.85,u+r3*.2-.1))*e*tw*(.5+2.6*r3*r3)*(1.-u)*1.25*(.35+.65*fl); }
+  gl_FragColor=vec4(c*vA*vS,1.); }` })));
+    this.rib.renderOrder = 2;
+    const hg = new THREE.InstancedBufferGeometry(), pl = new THREE.PlaneGeometry(2, 2); hg.index = pl.index; hg.setAttribute('position', pl.attributes.position); hg.instanceCount = MAX;
+    this.head = add(new THREE.Mesh(hg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: `uniform float uPx; uniform vec2 uRes; ${PATH} varying vec2 v; varying vec3 vC; void main(){ int i=gl_InstanceID; vec4 a=row(i,0),b=row(i,1),h=row(i,2),m=row(i,4),w0=row(i,5); float t=uNow-a.w; v=position.xy; if(t<=0.||t>abs(b.w)||m.w<=0.){ gl_Position=vec4(2.,2.,2.,1.); return; } vec4 A=projectionMatrix*viewMatrix*vec4(fly(a,b,w0,t),1.); float r=max(m.w*7.*uPx/A.w,5.); A.xy+=position.xy*r/uRes*2.*A.w; gl_Position=A; float t1=t*9.+m.y,i1=floor(t1),f1=t1-i1; float n1=mix(fract(sin(i1*12.9898)*43758.5453),fract(sin((i1+1.)*12.9898)*43758.5453),f1*f1*(3.-2.*f1)); vC=h.rgb*(.9+.2*sin(uNow*71.+m.y))*(1.-w0.z*clamp(1.35*(1.-n1),0.,1.))*(1.-smoothstep(w0.w-.12,w0.w+.1,t/abs(b.w))*.94)*(1.-smoothstep(abs(b.w)-.12,abs(b.w),t)); }`,
+      fragmentShader: 'varying vec2 v; varying vec3 vC; void main(){ float r=length(v); if(r>1.) discard; float c=exp(-r*r*190.),g=exp(-r*9.)*.2*(1.-r); gl_FragColor=vec4(mix(vC,vec3(1.,.97,.95),c*.75)*c*11.+vC*g*1.7,1.); }' })));
+    this.head.renderOrder = 3;
+    // Rauchband: Blender-Rauchknoten entlang der Bahn
+    const sg = new THREE.InstancedBufferGeometry(), sp = new THREE.PlaneGeometry(1, 1), R = rng(12), rr = new Float32Array(MAX * KN * 4); for (let i = 0; i < MAX * KN; i++) rr.set([(i / KN | 0), ((i % KN) + 0.2 + 0.6 * R()) / KN, R(), R()], i * 4); sg.index = sp.index; sg.setAttribute('position', sp.attributes.position); sg.setAttribute('aK', new THREE.InstancedBufferAttribute(rr, 4)); sg.instanceCount = MAX * KN; const F = fx.smMat.uniforms;
+    this.smoke = add(new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, uLP: F.uLP, uLC: F.uLC, uDay: F.uDay, uTex: F.uTex }, vertexShader: `attribute vec4 aK; uniform float uDay; uniform vec3 uLP[6],uLC[6]; ${PATH} varying vec2 vU,vQ,vQ2; varying float vA,vHot,vMix; varying vec3 vX,vXm,vY,vYm,vZ;
+void main(){ int i=int(aK.x+.5); vec4 a=row(i,0),b=row(i,1),h=row(i,2),m=row(i,4),w0=row(i,5); float burn=abs(b.w), s1=aK.y*min(1.,w0.w+.1), te=b.w>0.?burn*(1.-pow(1.-s1,.5128)):burn*s1, ag=uNow-a.w-te; vHot=0.; float al=m.z*smoothstep(.2,1.5,ag)*exp(-ag*.3)*(.45+.8*aK.z); if(ag<=0.||al<.006||a.w<-900.){ gl_Position=vec4(2.,2.,2.,1.); vA=0.; return; }
+  float q1=aK.z,q2=aK.w,g=min(ag,5.); vec3 p=fly(a,b,w0,te), c=p+carry(p,ag,uNow)+(vec3(q1,q2,fract(q1*7.))-.5)*(.3+.6*g); float r=h.w*(1.+.8*q2)*(.8+1.5*pow(g,.7)); vec4 s0=viewMatrix*vec4(p,1.),s2=viewMatrix*vec4(fly(a,b,w0,te+.03),1.); float an=atan(s2.y-s0.y,s2.x-s0.x)+(q1-.5)*(.5+.45*min(ag,2.5)); mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an)); float st=mix(3.,1.5,smoothstep(0.,2.5,ag)); float weg=b.w>0.?length(b.xyz-a.xyz):length(b.xyz)*(1.-exp(-.45*burn))/.45; st=max(st,min(weg/36.*2.8/(r*1.4),9.)*(1.-.3*smoothstep(1.,4.,ag))); // Knoten überlappen immer
+  vec4 mv=viewMatrix*vec4(c,1.); mv.xy+=R*(position.xy*vec2(q1>.5?1.:-1.,1.)*vec2(st,.9))*r*1.4; gl_Position=projectionMatrix*mv; float ph=ag*.7+q1*9.,k=mod(floor(ph)+floor(q2*8.),8.),k2=mod(k+1.,8.); vU=position.xy+.5; vQ=vec2(mod(k,4.),floor(k/4.)); vQ2=vec2(mod(k2,4.),floor(k2/4.)); vMix=smoothstep(.1,.9,fract(ph)); vA=al; vec3 amb=vec3(.003,.0036,.005)+uDay*vec3(.5,.53,.6); vX=vXm=vY=vYm=vZ=amb; ${LIT} }`, fragmentShader: PUFF_F })), 1);
+    this.smoke.renderOrder = 1;
+  }
+  /** o: {from, to, rise} oder {from, vel, burn}; head, tail Farben (THREE.Color); width m; strength; len s; smoke 0..1; size Kopf m (0 = keiner); wob m; freq Hz; flick 0..1; burnout Anteil der Steigzeit; motor = Rakete */
+  add(t0, o) {
+    let i = this.n; for (let k = 0; k < MAX; k++) { const j = (this.n + k) % MAX; if (this.until[j] < this.U.uNow.value) { i = j; break; } } this.n = (i + 1) % MAX; const b = o.to || o.vel, T = o.to ? o.rise : -o.burn, len = o.len ?? 1.5;
+    this.data.set([o.from.x, o.from.y, o.from.z, t0, b.x, b.y, b.z, T, o.head.r, o.head.g, o.head.b, o.width ?? 0.8, o.tail.r, o.tail.g, o.tail.b, o.strength ?? 1, len, Math.random() * 500, o.smoke ?? 0.3, o.size ?? 0.5, (o.wob ?? 0) * (o.motor ? -1 : 1), o.freq ?? 1.6, o.flick ?? 0.12, o.burnout ?? 2], i * W * 4); this.until[i] = t0 + Math.abs(T) + Math.max(len * 1.3, (o.smoke ?? 0.3) > 0 ? 6 : 0); this.tex.needsUpdate = true; return i;
+  }
+  clear() { for (let i = 0; i < MAX; i++) { this.data[i * W * 4 + 3] = -999; this.until[i] = -1; } this.tex.needsUpdate = true; }
+  update(now) { this.U.uNow.value = now; }
+}

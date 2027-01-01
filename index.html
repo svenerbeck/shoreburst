@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shoreburst</title>
+<meta name="description" content="A fireworks simulator and show editor in your browser. Launch rockets, set a show to your music and export it as a video.">
+<meta property="og:title" content="Shoreburst"><meta property="og:description" content="A fireworks simulator and show editor in your browser."><meta property="og:type" content="website"><meta property="og:url" content="https://drmedrasen.github.io/shoreburst/"><meta property="og:image" content="https://drmedrasen.github.io/shoreburst/video/start.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/thumbs/komodo-up.png">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="c" aria-label="3D fireworks over the city"></canvas>
+<div id="rec" aria-hidden="true" hidden><i></i><b>REC</b><span id="recT">0:00:00</span><em></em></div>
+<div id="hud" hidden>
+  <div class="bar tl">
+    <nav class="menue" id="cams" aria-label="Camera"><button type="button" class="mk" id="camKnopf" title="Click for the next view, hover to choose (C key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span id="camName"></span></button><div class="liste" id="camListe"><label class="sw" id="filmL" title="Spectator view filmed like on a camcorder: pans and zooms to wherever something is happening">Handheld <input type="checkbox" role="switch" id="oFilm"></label></div></nav>
+    <nav class="menue" id="orte" aria-label="Location"><button type="button" class="mk" id="ortKnopf" title="Click for the next location, hover to choose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span id="ortName"></span></button><div class="liste" id="ortListe"></div></nav>
+    <label class="sw" id="lichtL" title="City and shore lights on or off (O key)">Lights <input type="checkbox" role="switch" id="oLicht"></label>
+  </div>
+  <div class="bar tr">
+    <button id="bProj"></button><button id="bMusic">Load music</button><button id="bEdit">Rocket editor</button>
+    <button id="bSet" class="ik" aria-expanded="false" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+    <label id="pur" class="ik" title="Only the fireworks, filling the screen (H key, Escape to return)"><input type="checkbox" role="switch" id="oPur" aria-label="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></label>
+    <button type="button" id="bTour" class="ik" title="Show me around" aria-label="Show me around"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.6v.1"/></svg></button><a id="bSpende" class="ik" data-spende target="_blank" rel="noopener noreferrer" hidden title="Donate via PayPal" aria-label="Donate via PayPal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z"/></svg></a>
+    <select id="lang" aria-label="Language" data-fest><option value="en">EN</option><option value="de">DE</option></select>
+  </div>
+  <section id="set" class="panel" aria-label="Settings" hidden></section>
+  <section id="studio" aria-label="Studio" hidden></section>
+  <div id="fps" aria-hidden="true" hidden></div>
+  <footer id="desk">
+    <div id="ablage"><div id="arten" role="group" aria-label="Filter by effect type"></div><div id="keys" role="group" aria-label="Launch rockets"></div></div>
+    <button id="komodo" aria-label="Launch the Komodo 6000, K key"><img src="/thumbs/komodo-up.png" alt=""><img src="/thumbs/komodo-down.png" alt="" class="dn"></button>
+    <div id="trans">
+      <button id="bPlay" disabled>Play</button><div id="spuren" role="group" aria-label="Tracks"></div><button type="button" id="bRec" class="ik" aria-pressed="false" title="Record: every launch lands on the timeline" aria-label="Record: every launch lands on the timeline"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="voll" cx="12" cy="12" r="4.5"/></svg></button><div id="plist" hidden><button type="button" id="plZur" aria-label="Previous track">‹</button><span id="plText"></span><button type="button" id="plVor" aria-label="Next track">›</button><button type="button" id="plMix">Shuffle</button><button type="button" id="plAus" aria-label="End playlist">✕</button></div>
+      <div class="info"><b id="title">No music loaded</b><span id="meta">Load a track and the beats will be detected.</span></div>
+      <span id="regie" role="status" hidden></span>
+      <div class="menue klick" id="showM"><button type="button" class="mk" id="bShow">Show</button><div class="liste">
+        <button id="bSnap" aria-pressed="true" title="Explosions land exactly on the next beat">Snap to beat</button>
+        <button id="bAuto" disabled>Auto show</button><button id="bClear" disabled>Clear show</button></div></div><button id="bExport">Export video</button>
+    </div>
+    <div id="tl"><button type="button" id="tlGross" title="Maximize the timeline" aria-label="Maximize the timeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button></div>
+  </footer>
+</div>
+<aside id="editor" hidden></aside>
+<dialog id="dlg">
+  <form method="dialog"><h2>Load music</h2>
+    
+    <button type="button" id="dFile" class="drop">Choose an audio file or drop it here</button><input type="file" id="fIn" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.flac,.ogg" hidden>
+    <label for="yt" class="nur-lokal">YouTube link or playlist</label><div class="row nur-lokal"><input id="yt" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"><button type="button" id="dYt">Load</button></div><button type="button" id="dListe" class="nur-lokal" hidden>Play the whole playlist in a loop</button>
+    <p>Only load tracks you are allowed to use.</p>
+    <p id="dMsg" role="status"></p>
+    <div class="row end"><button type="button" id="dLeer">Plan without music</button><button type="button" id="dDemo">Use the demo track</button><button value="x">Close</button></div></form>
+</dialog>
+<dialog id="dSchluessel"></dialog><dialog id="dExport"></dialog><dialog id="dProjekt"></dialog>
+<div id="blende"></div>
+<div id="werk" hidden></div>
+<div id="xlauf" hidden><canvas></canvas><p role="status"></p><progress max="1" value="0"></progress><button type="button" id="xAb">Cancel</button></div>
+<div id="start"><video id="startFilm" src="/video/start.mp4" poster="/video/start.jpg" autoplay muted loop playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+  <div class="st-inhalt"><h1>Shoreburst</h1><p>Your own fireworks: launch rockets by hand, set them to your music and film the show.</p><div class="st-los"><button id="go" disabled>Start</button><a class="st-spende" data-spende target="_blank" rel="noopener noreferrer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z"/></svg><span>Donate via PayPal</span></a></div>
+  <div class="st-fuss"><p class="warn">Bright flashes and loud explosions.</p><p class="warn" id="nurPC" hidden>Works best on a computer with Chrome or Edge.</p><label class="ck"><input type="checkbox" id="sFlash"> Soften flashes</label><select id="langS" aria-label="Language" data-fest><option value="en">English</option><option value="de">Deutsch</option></select></div></div></div>
+<div id="toast" role="status"></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
