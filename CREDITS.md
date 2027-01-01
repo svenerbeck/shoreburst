@@ -37,4 +37,4 @@ Voice and fan noise: [ElevenLabs](https://elevenlabs.io). Songs: Eleven Music by
 
 ## Libraries
 
-[three.js](https://threejs.org) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer), both MIT.
+[three.js](https://threejs.org), MIT, and [Mediabunny](https://mediabunny.dev), MPL-2.0.
